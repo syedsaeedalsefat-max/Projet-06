@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
+import unittest
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 if __package__ is None or __package__ == "":
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -24,7 +26,12 @@ from core.analytics import (
 )
 from core.checkpoint import CheckpointManager, ScraperState
 from core.http_client import HttpClient
-from core.interactive import prompt_pause_action, prompt_user_options, resolve_website_choice
+from core.interactive import (
+    prompt_main_action,
+    prompt_pause_action,
+    prompt_user_options,
+    resolve_website_choice,
+)
 from core.parser import parse_catalog_page, parse_product_page
 from core.site_scrapers import GenericSiteScraper, QuotesScraper, check_robots_allowed
 from core.validator import canonicalize_url, compute_item_id, validate_record
@@ -291,6 +298,159 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _execute_scrape(
+    site_type: str,
+    start_url: str,
+    max_pages: int,
+    target_records: int,
+    top_covers: int,
+    reset: bool,
+    state_path: Path = Path("scraper_state.json"),
+    csv_path: Path = Path("output/books.csv"),
+    json_path: Path = Path("output/books.json"),
+    media_dir: Path = Path("media"),
+    interactive_pause: bool = False,
+) -> int:
+    """Run the selected scraper mode."""
+    if site_type == "quotes":
+        quotes_scraper = QuotesScraper(
+            start_url=start_url,
+            max_pages=max_pages,
+            target_records=target_records,
+        )
+        quotes_scraper.run(reset=reset)
+        return 0
+
+    if site_type == "generic":
+        http_client = HttpClient(max_retries=3, jitter_range=(1.0, 2.5))
+        allowed, reason = check_robots_allowed(start_url, http_client)
+        print(f"robots.txt check: {reason}")
+        if not allowed:
+            logger.error("Refusing to scrape %s because robots.txt disallows access.", start_url)
+            return 2
+        generic_scraper = GenericSiteScraper(
+            start_url=start_url,
+            max_pages=max_pages,
+            target_records=target_records,
+            http_client=http_client,
+        )
+        generic_scraper.run(reset=reset)
+        return 0
+
+    scraper = BookScraper(
+        start_url=start_url,
+        max_pages=max_pages,
+        target_records=target_records,
+        state_path=state_path,
+        csv_path=csv_path,
+        json_path=json_path,
+        media_dir=media_dir,
+        top_covers=top_covers,
+    )
+    scraper.run(reset=reset, interactive_pause=interactive_pause)
+    return 0
+
+
+def _show_saved_summaries(output_fn: Callable[[str], None] = print) -> None:
+    """Display summary stats for any saved JSON datasets without internet access."""
+    found_any = False
+
+    books_json = Path("output/books.json")
+    if books_json.exists():
+        found_any = True
+        try:
+            data = json.loads(books_json.read_text(encoding="utf-8"))
+            if isinstance(data, list) and data:
+                print_summary(data)
+            else:
+                output_fn("output/books.json is currently empty.")
+        except (OSError, json.JSONDecodeError) as exc:
+            output_fn(f"Could not read output/books.json: {exc}")
+
+    for label, path in (("Quotes", Path("output/quotes.json")), ("Custom Site", Path("output/custom_scrape.json"))):
+        if path.exists():
+            found_any = True
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                output_fn(f"\n[{label}] {len(data)} saved records in {path}")
+            except (OSError, json.JSONDecodeError) as exc:
+                output_fn(f"\n[{label}] Could not read {path}: {exc}")
+
+    if not found_any:
+        output_fn("\nNo saved datasets found yet. Choose option [1] to scrape a website first.")
+
+
+def _reset_saved_progress(input_fn: Callable[[str], str] = input, output_fn: Callable[[str], None] = print) -> None:
+    """Clear checkpoint files after user confirmation."""
+    confirm = input_fn("Clear all saved progress checkpoints? (y/N): ").strip().lower()
+    if confirm not in ("y", "yes"):
+        output_fn("Reset cancelled.")
+        return
+    removed = 0
+    for state_file in (
+        Path("scraper_state.json"),
+        Path("scraper_state_quotes.json"),
+        Path("scraper_state_custom.json"),
+    ):
+        if state_file.exists():
+            state_file.unlink()
+            removed += 1
+    output_fn(f"Cleared {removed} checkpoint file(s). Your next scrape will start fresh from Page 1.")
+
+
+def run_interactive_session(
+    args: argparse.Namespace,
+    input_fn: Callable[[str], str] = input,
+    output_fn: Callable[[str], None] = print,
+) -> int:
+    """Keep showing the main menu so users can run multiple operations without typing commands."""
+    while True:
+        try:
+            action = prompt_main_action(input_fn=input_fn, output_fn=output_fn)
+        except (KeyboardInterrupt, EOFError):
+            output_fn("\nGoodbye!")
+            return 0
+
+        if action == "exit":
+            output_fn("Goodbye!")
+            return 0
+
+        try:
+            if action == "scrape":
+                choices = prompt_user_options(input_fn=input_fn, output_fn=output_fn)
+                _execute_scrape(
+                    site_type=str(choices["site_type"]),
+                    start_url=str(choices["start_url"]),
+                    max_pages=int(choices["max_pages"]),
+                    target_records=int(choices["target_records"]),
+                    top_covers=int(choices["top_covers"]),
+                    reset=bool(choices["reset"]),
+                    state_path=Path(args.state_path),
+                    csv_path=Path(args.csv_path),
+                    json_path=Path(args.json_path),
+                    media_dir=Path(args.media_dir),
+                    interactive_pause=True,
+                )
+            elif action == "summary":
+                _show_saved_summaries(output_fn=output_fn)
+            elif action == "reset":
+                _reset_saved_progress(input_fn=input_fn, output_fn=output_fn)
+            elif action == "test":
+                suite = unittest.defaultTestLoader.discover("tests")
+                unittest.TextTestRunner(verbosity=2).run(suite)
+        except KeyboardInterrupt:
+            output_fn("\nOperation paused. Returning to Main Menu...")
+        except Exception as exc:
+            logger.error("Operation failed: %s", exc)
+            output_fn(f"\nSomething went wrong: {exc}")
+
+        try:
+            input_fn("\nPress Enter to return to the Main Menu...")
+        except (KeyboardInterrupt, EOFError):
+            output_fn("\nGoodbye!")
+            return 0
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
@@ -304,70 +464,31 @@ def main(argv: Optional[list[str]] = None) -> int:
         and sys.stdin.isatty()
     )
 
+    if should_prompt:
+        return run_interactive_session(args)
+
     site_type = args.site
     start_url = args.start_url
-    max_pages = args.max_pages
-    target_records = args.target_records
-    top_covers = args.top_covers
-    reset = args.reset
-    interactive_pause = should_prompt
-
-    if should_prompt:
-        try:
-            choices = prompt_user_options()
-            site_type = str(choices["site_type"])
-            start_url = str(choices["start_url"])
-            max_pages = int(choices["max_pages"])
-            target_records = int(choices["target_records"])
-            top_covers = int(choices["top_covers"])
-            reset = bool(choices["reset"])
-        except (KeyboardInterrupt, EOFError):
-            print("\nCancelled by user.")
-            return 130
-    elif site_type == "auto":
+    if site_type == "auto":
         inferred_type, normalized_url = resolve_website_choice(start_url)
         site_type = "books" if inferred_type == "custom_prompt" else inferred_type
         if normalized_url:
             start_url = normalized_url
 
     try:
-        if site_type == "quotes":
-            quotes_scraper = QuotesScraper(
-                start_url=start_url,
-                max_pages=max_pages,
-                target_records=target_records,
-            )
-            quotes_scraper.run(reset=reset)
-            return 0
-
-        if site_type == "generic":
-            http_client = HttpClient(max_retries=3, jitter_range=(1.0, 2.5))
-            allowed, reason = check_robots_allowed(start_url, http_client)
-            print(f"robots.txt check: {reason}")
-            if not allowed:
-                logger.error("Refusing to scrape %s because robots.txt disallows access.", start_url)
-                return 2
-            generic_scraper = GenericSiteScraper(
-                start_url=start_url,
-                max_pages=max_pages,
-                target_records=target_records,
-                http_client=http_client,
-            )
-            generic_scraper.run(reset=reset)
-            return 0
-
-        scraper = BookScraper(
+        return _execute_scrape(
+            site_type=site_type,
             start_url=start_url,
-            max_pages=max_pages,
-            target_records=target_records,
+            max_pages=args.max_pages,
+            target_records=args.target_records,
+            top_covers=args.top_covers,
+            reset=args.reset,
             state_path=Path(args.state_path),
             csv_path=Path(args.csv_path),
             json_path=Path(args.json_path),
             media_dir=Path(args.media_dir),
-            top_covers=top_covers,
+            interactive_pause=False,
         )
-        scraper.run(reset=reset, interactive_pause=interactive_pause)
-        return 0
     except KeyboardInterrupt:
         return 130
 

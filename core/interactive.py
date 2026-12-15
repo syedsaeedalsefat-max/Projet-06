@@ -180,6 +180,46 @@ def prompt_user_options(
     }
 
 
+def prompt_main_action(
+    input_fn: Callable[[str], str] = input,
+    output_fn: Callable[[str], None] = print,
+) -> str:
+    """Display the top-level menu so users can perform multiple operations without typing commands."""
+    output_fn("")
+    output_fn("=" * 64)
+    output_fn("WEB SCRAPER — MAIN MENU")
+    output_fn("=" * 64)
+    output_fn("What would you like to do?")
+    output_fn("")
+    output_fn("  [1] Scrape a Website (Books, Quotes, or Custom URL)")
+    output_fn("  [2] View Saved Data Summary")
+    output_fn("  [3] Clear Saved Progress (Reset Checkpoint)")
+    output_fn("  [4] Run Self-Tests")
+    output_fn("  [5] Exit")
+    output_fn("")
+
+    while True:
+        choice = input_fn("Choose an option (1-5) [default: 1]: ").strip() or "1"
+        mapping = {
+            "1": "scrape",
+            "2": "summary",
+            "3": "reset",
+            "4": "test",
+            "5": "exit",
+            "scrape": "scrape",
+            "summary": "summary",
+            "reset": "reset",
+            "test": "test",
+            "exit": "exit",
+            "quit": "exit",
+            "q": "exit",
+        }
+        action = mapping.get(choice.lower())
+        if action:
+            return action
+        output_fn("Please enter a number from 1 to 5.")
+
+
 def prompt_pause_action(
     saved_count: int,
     state_path: str,

@@ -15,9 +15,14 @@ from requests.exceptions import RequestException, Timeout
 
 from core.analytics import compute_analytics, download_top_rated_covers, export_to_csv, export_to_json
 from core.http_client import HttpClient
-from core.interactive import prompt_pause_action, prompt_user_options, resolve_website_choice
+from core.interactive import (
+    prompt_main_action,
+    prompt_pause_action,
+    prompt_user_options,
+    resolve_website_choice,
+)
 from core.parser import parse_catalog_page, parse_product_page
-from core.scraper import BookScraper
+from core.scraper import BookScraper, build_arg_parser, run_interactive_session
 from core.site_scrapers import GenericSiteScraper, QuotesScraper
 from core.validator import compute_item_id, validate_record
 
@@ -387,6 +392,27 @@ class TestInteractiveMenuAndMultiSiteScrapers(unittest.TestCase):
     def test_prompt_pause_action(self) -> None:
         self.assertEqual(prompt_pause_action(12, "scraper_state.json", input_fn=lambda _: "1", output_fn=lambda _: None), "resume")
         self.assertEqual(prompt_pause_action(12, "scraper_state.json", input_fn=lambda _: "2", output_fn=lambda _: None), "exit")
+
+    def test_main_menu_loop_runs_multiple_operations_until_exit(self) -> None:
+        # Option 2 (summary) -> Enter to return -> Option 5 (exit)
+        answers = iter(["2", "", "5"])
+        printed: list[str] = []
+        args = build_arg_parser().parse_args([])
+        exit_code = run_interactive_session(
+            args,
+            input_fn=lambda _: next(answers),
+            output_fn=printed.append,
+        )
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(sum("WEB SCRAPER — MAIN MENU" in line for line in printed), 2)
+        self.assertIn("Goodbye!", printed[-1])
+
+    def test_prompt_main_action_retries_invalid_then_accepts(self) -> None:
+        answers = iter(["invalid", "3"])
+        printed: list[str] = []
+        action = prompt_main_action(input_fn=lambda _: next(answers), output_fn=printed.append)
+        self.assertEqual(action, "reset")
+        self.assertTrue(any("Please enter a number from 1 to 5." in line for line in printed))
 
     def test_quotes_and_generic_scrapers(self) -> None:
         pages: dict[str, bytes] = {
