@@ -1,73 +1,116 @@
-# Books to Scrape — Simple Interactive Web Scraper
+# Books to Scrape — Interactive & Fault-Tolerant Web Scraper
 
-A fault-tolerant Python scraper that collects **100 books** across 5 dynamically paginated pages from **[Books to Scrape](http://books.toscrape.com/)** (and also supports Quotes to Scrape or other permitted websites), saves **CSV/JSON** files, downloads the **top 10 cover images**, and resumes automatically if interrupted.
-
----
-
-## Easiest Way to Run (1 Command — Automatic Setup)
-
-Make sure **Python 3.10+** is installed ([python.org/downloads](https://www.python.org/downloads/) — on Windows, check **"Add Python to PATH"**).  
-Download or clone this folder, open Command Prompt / Terminal inside it, and run **one command**:
-
-- **Windows:**
-  ```cmd
-  run.bat
-  ```
-  *(Or simply double-click `run.bat` in File Explorer.)*
-
-- **Mac / Linux:**
-  ```bash
-  bash run.sh
-  ```
-
-`run.bat` / `run.sh` automatically sets up the Python environment, installs dependencies (`requests`, `beautifulsoup4`), and opens the **Main Menu**—you do **not** need to type any more commands.
+A resilient, checkpoint-enabled Python web scraper that collects **100 unique books** across 5 dynamically paginated catalog pages from **[Books to Scrape](http://books.toscrape.com/)** (plus optional support for Quotes to Scrape or custom permitted URLs), saves **CSV/JSON** datasets, downloads cover images for the **top 10 highest-rated books**, and resumes automatically after interruptions.
 
 ---
 
-## What Happens Inside the App (Interactive Menu)
+## Target Source & Dependencies
 
-Once opened, the app stays in a menu so you can do multiple tasks just by typing a number (`1`–`5`):
-
-1. **Scrape a Website** — Pick **Books to Scrape**, **Quotes to Scrape**, or enter any permitted website URL, then choose *Auto-Resume*, *Quick Test*, *Fresh Start*, or *Custom Pages*.
-2. **View Saved Data Summary** — See total books, average price, cheapest/most expensive books, and category totals (works offline).
-3. **Clear Saved Progress** — Reset `scraper_state.json` if you want to start fresh from Page 1.
-4. **Run Self-Tests** — Verify everything works properly.
-5. **Exit** — Close the program.
-
-*(After any task finishes, press **Enter** to return to the menu and pick another action without re-running anything.)*
+- **Target Source:** `http://books.toscrape.com/` (a permitted scraping sandbox). Navigation uses the DOM **"next"** button link (no hardcoded page URLs), with `1.0–2.5s` jitter delays and exponential backoff retries (`max_retries=3`) on `429`, `500–504`, timeouts, and `RequestException`.
+- **Python Version:** Python 3.10+ ([python.org/downloads](https://www.python.org/downloads/) — on Windows, check **"Add Python to PATH"**).
+- **Dependencies** (`requirements.txt`):
+  - `requests>=2.31.0`
+  - `beautifulsoup4>=4.12.0`
 
 ---
 
-## Which Command Should I Choose? (Quick Guide)
+## Installation & Setup
 
-| Your Situation | Command to Use | Why |
+First, download or clone the repository and open a terminal inside the project folder:
+
+```bash
+git clone https://github.com/syedsaeedalsefat-max/Projet-06.git
+cd Projet-06
+```
+
+### Option A: One-Step Launcher (Automatic Setup)
+
+- **Windows:** Run `run.bat` (or double-click `run.bat`).
+- **Mac / Linux:** Run `bash run.sh`.
+
+This automatically creates `.venv`, installs `requirements.txt`, and opens the Interactive Main Menu.
+
+### Option B: Manual Setup (Step-by-Step)
+
+1. **Create a virtual environment:**
+   ```bash
+   python -m venv .venv
+   ```
+   *(Use `python3 -m venv .venv` on Mac/Linux if needed.)*
+
+2. **Activate the virtual environment:**
+   - **Windows (Command Prompt `cmd`):** `.venv\Scripts\activate.bat`
+   - **Windows (PowerShell):** `.venv\Scripts\Activate.ps1`
+   - **Mac / Linux:** `source .venv/bin/activate`
+
+3. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. **Start the interactive scraper:**
+   ```bash
+   python main.py
+   ```
+   *(Or `python core/scraper.py`.)*
+
+---
+
+## Which Command Should I Choose?
+
+| What you want to do | Command | Notes |
 | :--- | :--- | :--- |
-| **First time / Non-technical user (Windows)** | `run.bat` | Installs everything and opens the menu in one step. |
-| **First time / Non-technical user (Mac/Linux)** | `bash run.sh` | Same one-step setup and menu on Mac/Linux. |
-| **Already installed Python packages** | `python main.py` | Opens the interactive menu right away. |
-| **Run directly without menu (auto-resume)** | `python core/scraper.py --no-interactive` | Runs the 100-book scrape straight from CLI. |
-| **Start completely over from Page 1** | `python core/scraper.py --reset` | Deletes old progress and scrapes fresh. |
-| **Run automated tests** | `python -m unittest discover -s tests -v` | Checks retries, parsing, and resume logic offline. |
-
-*(Manual install if needed: `pip install -r requirements.txt` — dependencies are `requests` and `beautifulsoup4`.)*
+| **Auto setup + open menu (Windows)** | `run.bat` | Best for first-time Windows users |
+| **Auto setup + open menu (Mac/Linux)** | `bash run.sh` | Best for first-time Mac/Linux users |
+| **Open the interactive menu manually** | `python main.py` | After manual `.venv` + `pip install` |
+| **Run Books scrape directly (no menu)** | `python core/scraper.py --no-interactive` | Auto-resumes from `scraper_state.json` |
+| **Start fresh from Page 1** | `python core/scraper.py --reset` | Clears old checkpoint & outputs first |
+| **Quick 5-book test** | `python core/scraper.py --max-pages 1 --target-records 5 --top-covers 2 --reset` | Finishes in ~15 seconds |
+| **Run unit & integration tests** | `python -m unittest discover -s tests -v` | Runs all 14 offline tests |
 
 ---
 
-## Target Source, Outputs & Checkpoint Recovery
+## Interactive Main Menu (No Re-Typing Between Tasks)
 
-- **Target Source:** `http://books.toscrape.com/` (a permitted practice bookstore). It navigates using the DOM **"next"** button link (no hardcoded page URLs), pauses `1.0–2.5s` randomly between requests, and retries errors (`429`, `500–504`, timeouts) up to `3` times.
-- **Checkpoint Recovery (`scraper_state.json`):** Progress (completed pages, current unfinished page, and deterministic SHA-256 `item_id` hashes) is saved atomically after every item. If interrupted (`Ctrl + C` or Wi-Fi drop), running the scraper again resumes from the exact unfinished page with **zero duplicate records**.
-- **Saved Results:** `output/books.csv` (Excel-ready), `output/books.json`, and `media/` (top 10 highest-rated `.jpg` book covers linked in the CSV).
+Once running, the app stays in a menu loop so you can perform multiple actions just by choosing `1`–`5`:
+
+1. **Scrape a Website** — Pick *Books to Scrape*, *Quotes to Scrape*, or enter a custom permitted URL (`robots.txt` is checked automatically), then choose *Auto-Resume*, *Quick Test*, *Fresh Start*, or *Custom Pages*.
+2. **View Saved Data Summary** — Displays total records, average price, cheapest/most expensive books, and category breakdown from saved files.
+3. **Clear Saved Progress** — Resets checkpoint files so the next scrape starts from Page 1.
+4. **Run Self-Tests** — Runs the automated `unittest` suite from inside the menu.
+5. **Exit** — Exits the program.
+
+---
+
+## Checkpoint Recovery & Outputs
+
+- **Checkpoint File (`scraper_state.json`):** Saved atomically after every valid item, storing `completed_pages`, `current_page_url`, `next_page_url`, `scraped_item_ids`, and `image_urls`.
+- **Automatic Resume & Zero Duplicates:** If stopped mid-run (`Ctrl + C` or connection loss), running the scraper again resumes directly at the unfinished page and skips any book whose deterministic 16-char SHA-256 `item_id` is already recorded.
+- **Output Files:**
+  - `output/books.csv` — Sanitized CSV dataset (with `local_image_path` linking the top 10 covers).
+  - `output/books.json` — Validated JSON dataset.
+  - `media/` — Downloaded `.jpg` cover images for the top 10 highest-rated books.
 
 ---
 
 ## Project Structure
 
-- `run.bat` / `run.sh` — One-step setup & launcher scripts
-- `main.py` / `core/scraper.py` — Main scraper, menu loop, and CLI
-- `core/interactive.py` — Interactive website & options menu
-- `core/http_client.py` — Headers, jitter delays, and exponential backoff retries
-- `core/parser.py` & `core/validator.py` — Two-stage HTML parsing, SHA-256 `item_id`, and schema validation
-- `core/checkpoint.py` & `core/analytics.py` — Atomic checkpointing, CSV/JSON export, cover downloads, and summary
-- `core/site_scrapers.py` — Quotes to Scrape & custom permitted URL scrapers (`robots.txt` checked)
-- `tests/test_scraper.py` — Unit and integration test suite
+```text
+├── run.bat / run.sh      # One-step setup & launcher scripts
+├── main.py               # Root CLI entry point
+├── requirements.txt      # Project dependencies (requests, beautifulsoup4)
+├── scraper_state.json    # Checkpoint state for crash recovery
+├── core/
+│   ├── scraper.py        # Two-stage orchestrator, menu loop, and CLI
+│   ├── interactive.py    # Interactive main menu & website picker
+│   ├── http_client.py    # Headers, jitter delays, exponential backoff retries
+│   ├── parser.py         # Catalog & product detail DOM parsers
+│   ├── validator.py      # Deterministic SHA-256 item_id & schema validator
+│   ├── checkpoint.py     # Atomic checkpoint & record persistence
+│   ├── analytics.py      # CSV/JSON export, top-10 cover downloader, summary
+│   └── site_scrapers.py  # Quotes to Scrape & custom permitted URL scrapers
+├── output/               # Generated CSV and JSON datasets
+├── media/                # Top-10 downloaded book cover .jpg images
+└── tests/
+    └── test_scraper.py   # Automated unit & integration tests
+```
