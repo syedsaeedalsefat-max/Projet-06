@@ -27,6 +27,7 @@ from core.analytics import (
 from core.checkpoint import CheckpointManager, ScraperState
 from core.http_client import HttpClient
 from core.interactive import (
+    check_live_option_keypress,
     prompt_main_action,
     prompt_pause_action,
     prompt_user_options,
@@ -221,6 +222,13 @@ class BookScraper:
                             record["stock_quantity"],
                         )
 
+                        if interactive_pause and check_live_option_keypress() is not None:
+                            action = prompt_pause_action(len(records), str(self.state_path))
+                            if action == "menu":
+                                return {"paused": True, "action": "menu", "total_records": len(records)}
+                            if action == "exit":
+                                raise SystemExit(0)
+
                     if page_url not in state.completed_pages:
                         state.completed_pages.append(page_url)
 
@@ -250,6 +258,9 @@ class BookScraper:
                     action = prompt_pause_action(len(records), str(self.state_path))
                     if action == "resume":
                         continue
+                    if action == "menu":
+                        return {"paused": True, "action": "menu", "total_records": len(records)}
+                    raise SystemExit(0)
                 raise
 
         records = deduplicate_records(records)
@@ -403,10 +414,10 @@ def run_interactive_session(
     input_fn: Callable[[str], str] = input,
     output_fn: Callable[[str], None] = print,
 ) -> int:
-    """Keep showing the main menu so users can run multiple operations without typing commands."""
+    """Keep showing the website menu so users can pick options and run tasks continuously."""
     while True:
         try:
-            action = prompt_main_action(input_fn=input_fn, output_fn=output_fn)
+            action, raw_site_choice = prompt_main_action(input_fn=input_fn, output_fn=output_fn)
         except (KeyboardInterrupt, EOFError):
             output_fn("\nGoodbye!")
             return 0
@@ -417,7 +428,14 @@ def run_interactive_session(
 
         try:
             if action == "scrape":
-                choices = prompt_user_options(input_fn=input_fn, output_fn=output_fn)
+                choices = prompt_user_options(
+                    raw_site_choice=raw_site_choice,
+                    input_fn=input_fn,
+                    output_fn=output_fn,
+                    state_path=Path(args.state_path),
+                )
+                if choices.get("cancelled"):
+                    continue
                 _execute_scrape(
                     site_type=str(choices["site_type"]),
                     start_url=str(choices["start_url"]),
@@ -438,14 +456,17 @@ def run_interactive_session(
             elif action == "test":
                 suite = unittest.defaultTestLoader.discover("tests")
                 unittest.TextTestRunner(verbosity=2).run(suite)
+        except SystemExit:
+            output_fn("Progress saved. Goodbye!")
+            return 0
         except KeyboardInterrupt:
-            output_fn("\nOperation paused. Returning to Main Menu...")
+            output_fn("\nOperation paused. Returning to Website Menu...")
         except Exception as exc:
             logger.error("Operation failed: %s", exc)
             output_fn(f"\nSomething went wrong: {exc}")
 
         try:
-            input_fn("\nPress Enter to return to the Main Menu...")
+            input_fn("\nPress Enter to return to the Website Menu...")
         except (KeyboardInterrupt, EOFError):
             output_fn("\nGoodbye!")
             return 0

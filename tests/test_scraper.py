@@ -379,23 +379,29 @@ class TestInteractiveMenuAndMultiSiteScrapers(unittest.TestCase):
         self.assertEqual(resolve_website_choice("example.com/shop"), ("generic", "http://example.com/shop"))
 
     def test_prompt_user_options_custom_website_and_settings(self) -> None:
-        answers = iter(["3", "https://example.org/items", "4", "2", "15", "y"])
+        answers = iter(["3", "https://example.org/items", "3", "2", "15"])
         printed: list[str] = []
-        opts = prompt_user_options(input_fn=lambda _: next(answers), output_fn=printed.append)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            opts = prompt_user_options(
+                input_fn=lambda _: next(answers),
+                output_fn=printed.append,
+                state_path=Path(tmpdir) / "state.json",
+            )
+        self.assertFalse(opts["cancelled"])
         self.assertEqual(opts["site_type"], "generic")
         self.assertEqual(opts["start_url"], "https://example.org/items")
         self.assertEqual(opts["max_pages"], 2)
         self.assertEqual(opts["target_records"], 15)
-        self.assertTrue(opts["reset"])
         self.assertTrue(any("Which website data do you want to scrape?" in line for line in printed))
 
     def test_prompt_pause_action(self) -> None:
         self.assertEqual(prompt_pause_action(12, "scraper_state.json", input_fn=lambda _: "1", output_fn=lambda _: None), "resume")
-        self.assertEqual(prompt_pause_action(12, "scraper_state.json", input_fn=lambda _: "2", output_fn=lambda _: None), "exit")
+        self.assertEqual(prompt_pause_action(12, "scraper_state.json", input_fn=lambda _: "2", output_fn=lambda _: None), "menu")
+        self.assertEqual(prompt_pause_action(12, "scraper_state.json", input_fn=lambda _: "3", output_fn=lambda _: None), "exit")
 
     def test_main_menu_loop_runs_multiple_operations_until_exit(self) -> None:
-        # Option 2 (summary) -> Enter to return -> Option 5 (exit)
-        answers = iter(["2", "", "5"])
+        # Option 4 (summary) -> Enter to return -> Option 6 (exit)
+        answers = iter(["4", "", "6"])
         printed: list[str] = []
         args = build_arg_parser().parse_args([])
         exit_code = run_interactive_session(
@@ -404,15 +410,19 @@ class TestInteractiveMenuAndMultiSiteScrapers(unittest.TestCase):
             output_fn=printed.append,
         )
         self.assertEqual(exit_code, 0)
-        self.assertEqual(sum("WEB SCRAPER — MAIN MENU" in line for line in printed), 2)
+        self.assertEqual(sum("WHICH WEBSITE DO YOU WANT TO SCRAPE?" in line for line in printed), 2)
         self.assertIn("Goodbye!", printed[-1])
 
-    def test_prompt_main_action_retries_invalid_then_accepts(self) -> None:
-        answers = iter(["invalid", "3"])
+    def test_prompt_main_action_accepts_website_or_menu_options(self) -> None:
+        answers = iter(["", "5"])
         printed: list[str] = []
-        action = prompt_main_action(input_fn=lambda _: next(answers), output_fn=printed.append)
+        action, site = prompt_main_action(input_fn=lambda _: next(answers), output_fn=printed.append)
         self.assertEqual(action, "reset")
-        self.assertTrue(any("Please enter a number from 1 to 5." in line for line in printed))
+        self.assertEqual(site, "")
+        self.assertTrue(any("Please choose 1, 2, 3, 4, 5, or 6." in line for line in printed))
+
+        action2, site2 = prompt_main_action(input_fn=lambda _: "1", output_fn=lambda _: None)
+        self.assertEqual((action2, site2), ("scrape", "1"))
 
     def test_quotes_and_generic_scrapers(self) -> None:
         pages: dict[str, bytes] = {

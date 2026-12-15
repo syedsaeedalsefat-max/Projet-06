@@ -70,15 +70,19 @@ This automatically creates `.venv`, installs `requirements.txt`, and opens the I
 
 ---
 
-## Interactive Main Menu (No Re-Typing Between Tasks)
+## Interactive Menu (No Re-Typing Between Tasks)
 
-Once running, the app stays in a menu loop so you can perform multiple actions just by choosing `1`–`5`:
+When you run `run.bat`, `bash run.sh`, or `python main.py`, it immediately asks **which website you want to scrape**:
 
-1. **Scrape a Website** — Pick *Books to Scrape*, *Quotes to Scrape*, or enter a custom permitted URL (`robots.txt` is checked automatically), then choose *Auto-Resume*, *Quick Test*, *Fresh Start*, or *Custom Pages*.
-2. **View Saved Data Summary** — Displays total records, average price, cheapest/most expensive books, and category breakdown from saved files.
-3. **Clear Saved Progress** — Resets checkpoint files so the next scrape starts from Page 1.
-4. **Run Self-Tests** — Runs the automated `unittest` suite from inside the menu.
-5. **Exit** — Exits the program.
+1. **Books to Scrape (`http://books.toscrape.com/`)** — Collects up to 100 books across 5 pages + top 10 cover images.
+2. **Quotes to Scrape (`http://quotes.toscrape.com/`)** — Collects quotes & author bios across 5 pages.
+3. **Custom Website** — Enter any permitted URL (`robots.txt` is checked automatically).
+4. **View Saved Data Summary** — Displays total records, average price, cheapest/most expensive books, and category breakdown from saved files.
+5. **Clear Saved Progress** — Resets checkpoint files so the next scrape starts from Page 1.
+6. **Exit** — Exits the program.
+
+**While scraping is running:**
+- Press **`O`** (or **`P`**) or **`Ctrl + C`** anytime to open live Running Options (`[1] Continue scraping`, `[2] Return to Website Menu`, `[3] Save & Exit`).
 
 ---
 
