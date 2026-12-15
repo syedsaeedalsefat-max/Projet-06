@@ -15,8 +15,10 @@ from requests.exceptions import RequestException, Timeout
 
 from core.analytics import compute_analytics, download_top_rated_covers, export_to_csv, export_to_json
 from core.http_client import HttpClient
+from core.interactive import prompt_pause_action, prompt_user_options, resolve_website_choice
 from core.parser import parse_catalog_page, parse_product_page
 from core.scraper import BookScraper
+from core.site_scrapers import GenericSiteScraper, QuotesScraper
 from core.validator import compute_item_id, validate_record
 
 
@@ -361,6 +363,89 @@ class TestScraperCheckpointResumeAndBonus(unittest.TestCase):
             final_state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(final_state["malformed_count"], 2)
             self.assertEqual(len(final_state["completed_pages"]), 5)
+
+
+class TestInteractiveMenuAndMultiSiteScrapers(unittest.TestCase):
+    def test_resolve_website_choice_by_number_name_and_url(self) -> None:
+        self.assertEqual(resolve_website_choice("1"), ("books", "http://books.toscrape.com/"))
+        self.assertEqual(resolve_website_choice("Books to Scrape"), ("books", "http://books.toscrape.com/"))
+        self.assertEqual(resolve_website_choice("quotes"), ("quotes", "http://quotes.toscrape.com/"))
+        self.assertEqual(resolve_website_choice("3"), ("custom_prompt", ""))
+        self.assertEqual(resolve_website_choice("example.com/shop"), ("generic", "http://example.com/shop"))
+
+    def test_prompt_user_options_custom_website_and_settings(self) -> None:
+        answers = iter(["3", "https://example.org/items", "4", "2", "15", "y"])
+        printed: list[str] = []
+        opts = prompt_user_options(input_fn=lambda _: next(answers), output_fn=printed.append)
+        self.assertEqual(opts["site_type"], "generic")
+        self.assertEqual(opts["start_url"], "https://example.org/items")
+        self.assertEqual(opts["max_pages"], 2)
+        self.assertEqual(opts["target_records"], 15)
+        self.assertTrue(opts["reset"])
+        self.assertTrue(any("Which website data do you want to scrape?" in line for line in printed))
+
+    def test_prompt_pause_action(self) -> None:
+        self.assertEqual(prompt_pause_action(12, "scraper_state.json", input_fn=lambda _: "1", output_fn=lambda _: None), "resume")
+        self.assertEqual(prompt_pause_action(12, "scraper_state.json", input_fn=lambda _: "2", output_fn=lambda _: None), "exit")
+
+    def test_quotes_and_generic_scrapers(self) -> None:
+        pages: dict[str, bytes] = {
+            "http://quotes.toscrape.com/": (
+                b'<html><body><div class="quote"><span class="text">"Test quote"</span>'
+                b'<small class="author">Ada</small><a href="/author/Ada">about</a>'
+                b'<div class="tags"><a class="tag">tech</a></div></div>'
+                b'<ul class="pager"><li class="next"><a href="/page/2/">Next</a></li></ul></body></html>'
+            ),
+            "http://quotes.toscrape.com/author/Ada": (
+                b'<html><body><span class="author-born-date">Dec 10</span>'
+                b'<span class="author-born-location">London</span></body></html>'
+            ),
+            "https://example.org/p1": (
+                b'<html><head><title>Page 1</title><meta name="description" content="First"></head>'
+                b'<body><h1>Hello</h1><a href="/p2">Next</a></body></html>'
+            ),
+        }
+
+        class MockSession(requests.Session):
+            def get(self, url: str, **kwargs: Any) -> MagicMock:  # type: ignore[override]
+                body = pages[url]
+                resp = MagicMock()
+                resp.status_code = 200
+                resp.content = body
+                resp.encoding = "utf-8"
+                resp.text = body.decode("utf-8")
+                resp.headers = {}
+                resp.raise_for_status.return_value = None
+                return resp
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            q_client = HttpClient(max_retries=1, jitter_range=(0.0, 0.0), session=MockSession())
+            q_scraper = QuotesScraper(
+                max_pages=1,
+                target_records=5,
+                state_path=root / "q_state.json",
+                csv_path=root / "quotes.csv",
+                json_path=root / "quotes.json",
+                http_client=q_client,
+            )
+            q_stats = q_scraper.run()
+            self.assertEqual(q_stats["total_records"], 1)
+            self.assertTrue((root / "quotes.csv").exists())
+
+            g_client = HttpClient(max_retries=1, jitter_range=(0.0, 0.0), session=MockSession())
+            g_scraper = GenericSiteScraper(
+                start_url="https://example.org/p1",
+                max_pages=1,
+                target_records=5,
+                state_path=root / "g_state.json",
+                csv_path=root / "custom.csv",
+                json_path=root / "custom.json",
+                http_client=g_client,
+            )
+            g_stats = g_scraper.run()
+            self.assertEqual(g_stats["total_records"], 1)
+            self.assertTrue((root / "custom.json").exists())
 
 
 if __name__ == "__main__":

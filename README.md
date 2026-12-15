@@ -107,10 +107,19 @@ python core/scraper.py
 
 *(On Mac/Linux, if `python` doesn't work, use `python3 core/scraper.py`.)*
 
-**What happens next:**
-- You will see live progress printed on screen like `[1/100] Scraped 'A Light in the Attic'...`
-- Because it waits `1.0–2.5` seconds between each request to be polite to the website, collecting all 100 books and 10 cover images takes about **3 to 4 minutes**.
-- When finished, a summary report appears showing total books, average price, cheapest/most expensive books, and category totals.
+**What happens next (Interactive Menu):**
+1. The scraper shows a simple menu asking **which website you want to scrape**:
+   - `[1] Books to Scrape (http://books.toscrape.com/)` *(default — 100 books + top 10 covers)*
+   - `[2] Quotes to Scrape (http://quotes.toscrape.com/)` *(quotes & author bios)*
+   - `[3] Other permitted website` *(type any website name or URL — automatically checks `robots.txt` first)*
+2. Next, it asks **how you want to run**:
+   - `[1] Start / Resume automatically` *(picks up from your saved progress)*
+   - `[2] Quick test run` *(1 page, 5 items)*
+   - `[3] Fresh start` *(clears old progress and starts from Page 1)*
+   - `[4] Custom options` *(choose your own page and item limits)*
+3. While it runs, you will see live progress like `[1/100] Scraped 'A Light in the Attic'...`. Because it waits `1.0–2.5` seconds between each request to stay polite, collecting 100 books takes about **3 to 4 minutes**.
+4. **Pause anytime:** Press `Ctrl + C` while it is running to pause and choose `[1] Resume scraping now` or `[2] Save & Exit`.
+5. When finished, a summary report appears showing total items, average price, cheapest/most expensive books, and category totals.
 
 ---
 
@@ -171,7 +180,9 @@ You don't need to worry if your Wi-Fi disconnects, your laptop goes to sleep, or
 
 ```text
 ├── core/
-│   ├── scraper.py        # Main program you run
+│   ├── scraper.py        # Main program you run + interactive menu & pause handler
+│   ├── interactive.py    # Website picker & options menu shown when running
+│   ├── site_scrapers.py  # Quotes to Scrape & custom permitted URL scrapers (+ robots.txt check)
 │   ├── http_client.py    # Handles web requests, polite delays, and automatic retries
 │   ├── parser.py         # Finds "Next" page links and reads book details from HTML
 │   ├── validator.py      # Creates unique SHA-256 book IDs and checks for bad data
