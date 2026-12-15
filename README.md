@@ -1,123 +1,187 @@
-# Fault-Tolerant Books to Scrape Web Scraper
+# Books to Scrape — Easy Book Data Collector
 
-A resilient, checkpoint-enabled Two-Stage (Master-Detail) Python web scraper targeting [Books to Scrape](http://books.toscrape.com/). Built to collect sanitized product metadata across dynamically paginated catalog pages, survive network interruptions without duplicating records, validate every item against a strict schema, and download cover images for the top-rated books.
+This tool automatically collects information about **100 books** (title, price, category, star rating, stock count, UPC code, and book link) from the practice bookstore website **[Books to Scrape](http://books.toscrape.com/)**. It saves everything into an **Excel-ready spreadsheet (`CSV`)** and a **`JSON` file**, and downloads the cover pictures for the **10 highest-rated books**.
+
+Even if your internet disconnects or you close the window halfway through, you will **not** lose your progress or get duplicate books—just run the same command again and it picks up right where it left off.
+
+---
 
 ## Target Source
 
 - **Website:** `http://books.toscrape.com/`
-- **Purpose:** Permitted scraping sandbox designed for automated data extraction practice.
-- **Pagination Strategy:** Strictly dynamic DOM pagination by resolving the `li.next > a[href]` link on each catalog page (no hardcoded `page-X.html` URLs).
+- **Why this site?** It is a public practice website specifically made for learning and testing web scrapers safely.
+- **How it browses:** It reads the **"Next"** button on each page dynamically (just like a human clicking "Next") across 5 pages (`100` books total) and waits `1.0` to `2.5` seconds between clicks to stay polite.
 
-## Project Structure
+---
 
-```text
-.
-├── core/
-│   ├── __init__.py       # Package exports
-│   ├── analytics.py      # CSV/JSON export, top-10 cover downloader, console analytics
-│   ├── checkpoint.py     # Atomic state & partial record persistence (scraper_state.json)
-│   ├── http_client.py    # Session headers, 1.0–2.5s jitter, exponential backoff retries
-│   ├── parser.py         # Master catalog & detail product DOM parsers
-│   ├── scraper.py        # Two-stage BookScraper orchestrator & CLI
-│   └── validator.py      # Deterministic SHA-256 item_id & strict schema validator
-├── tests/
-│   └── test_scraper.py   # Unit & integration tests (retries, resume, validation, bonus)
-├── main.py               # Convenience CLI entry point
-├── requirements.txt      # Project dependencies
-└── README.md
+## Before You Start (Dependencies)
+
+You only need **Python 3.10 or newer** installed on your computer.
+
+- **Don't have Python yet?**
+  1. Go to [python.org/downloads](https://www.python.org/downloads/) and download Python.
+  2. **Important (Windows users):** When installing, check the box at the bottom that says **"Add Python to PATH"** before clicking *Install Now*.
+- **Required Python packages** (installed automatically in Step 4 below from `requirements.txt`):
+  - `requests` (downloads web pages and images)
+  - `beautifulsoup4` (reads book details from HTML pages)
+
+---
+
+## Step-by-Step Instructions (Copy & Paste)
+
+### Step 1: Download the Project
+
+Choose **one** of these easy ways:
+
+- **Option A — Download ZIP (Easiest, no Git needed):**
+  1. Open [github.com/syedsaeedalsefat-max/Projet-06](https://github.com/syedsaeedalsefat-max/Projet-06).
+  2. Click the green **`<> Code`** button, then click **Download ZIP**.
+  3. Unzip (extract) the downloaded folder anywhere on your computer (for example, your Desktop).
+  4. Open the extracted `Projet-06-main` folder.
+
+- **Option B — Using Git in Command Prompt / Terminal:**
+  ```bash
+  git clone https://github.com/syedsaeedalsefat-max/Projet-06.git
+  cd Projet-06
+  ```
+
+---
+
+### Step 2: Open Command Prompt or Terminal in That Folder
+
+- **On Windows:**
+  1. Open the project folder in File Explorer.
+  2. Click the address bar at the top (where the folder path is shown), type `cmd`, and press **Enter**.
+  *(A black Command Prompt window will open already inside that folder!)*
+- **On Mac:**
+  1. Right-click the project folder (or hold `Control` + click).
+  2. Click **Services** → **New Terminal at Folder**.
+
+---
+
+### Step 3: Set Up a Clean Python Workspace
+
+Copy and paste the command for your system and press **Enter**:
+
+- **Windows (Command Prompt `cmd`):**
+  ```cmd
+  python -m venv .venv
+  .venv\Scripts\activate.bat
+  ```
+
+- **Windows (PowerShell):**
+  ```powershell
+  python -m venv .venv
+  .venv\Scripts\Activate.ps1
+  ```
+
+- **Mac / Linux (Terminal):**
+  ```bash
+  python3 -m venv .venv
+  source .venv/bin/activate
+  ```
+
+*(When it works, you will see `(.venv)` at the start of the line in your terminal.)*
+
+---
+
+### Step 4: Install the Required Packages
+
+Copy and paste this command and press **Enter**:
+
+```bash
+pip install -r requirements.txt
 ```
 
-## Dependencies & Installation
+*(Wait a few seconds until it finishes installing `requests` and `beautifulsoup4`.)*
 
-- **Python:** 3.10+
-- **External Packages:** `requests`, `beautifulsoup4`
+---
 
-1. Clone the repository and enter the project directory:
-   ```bash
-   git clone <your-repo-url>
-   cd <project-folder>
-   ```
+### Step 5: Run the Scraper
 
-2. Create and activate a virtual environment (recommended):
-   ```bash
-   python -m venv .venv
-   # Windows PowerShell:
-   .venv\Scripts\Activate.ps1
-   # macOS/Linux:
-   source .venv/bin/activate
-   ```
-
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-## How to Run
-
-Run the full 5-page / 100-book scrape (plus top-10 cover downloads and console analytics):
+Copy and paste this command and press **Enter**:
 
 ```bash
 python core/scraper.py
 ```
 
-Or via the module / root entry point:
+*(On Mac/Linux, if `python` doesn't work, use `python3 core/scraper.py`.)*
 
-```bash
-python -m core.scraper
-# or
-python main.py
-```
+**What happens next:**
+- You will see live progress printed on screen like `[1/100] Scraped 'A Light in the Attic'...`
+- Because it waits `1.0–2.5` seconds between each request to be polite to the website, collecting all 100 books and 10 cover images takes about **3 to 4 minutes**.
+- When finished, a summary report appears showing total books, average price, cheapest/most expensive books, and category totals.
 
-### CLI Options
+---
 
-| Flag | Default | Description |
-| :--- | :--- | :--- |
-| `--start-url` | `http://books.toscrape.com/` | Starting catalog URL |
-| `--max-pages` | `5` | Maximum consecutive catalog pages to traverse |
-| `--target-records` | `100` | Maximum unique product records to collect |
-| `--state-path` | `scraper_state.json` | Path to the checkpoint file |
-| `--csv-path` | `output/books.csv` | Output CSV dataset path |
-| `--json-path` | `output/books.json` | Output JSON dataset path |
-| `--media-dir` | `media` | Directory for top-10 highest-rated `.jpg` cover images |
-| `--top-covers` | `10` | Number of highest-rated cover images to download |
-| `--reset` | `false` | Clear existing checkpoint and outputs before starting |
-| `--verbose` | `false` | Enable debug-level request and jitter logs |
+## Where Are My Saved Files?
 
-## Output & Extracted Schema
+After the run finishes, open these folders inside your project folder:
 
-Validated records are exported to both `output/books.csv` and `output/books.json` with the following fields:
+- **`output/books.csv`** — Open directly in **Microsoft Excel** or **Google Sheets** to view all 100 books in a neat table (including a `local_image_path` column for the top 10 books).
+- **`output/books.json`** — The same 100 books in JSON format for apps or scripts.
+- **`media/`** — Contains the `.jpg` cover pictures for the **top 10 highest-rated books**.
 
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| `item_id` | `str` | Deterministic 16-character SHA-256 hex digest of canonical `source_url` |
-| `title` | `str` | Full book title from the product detail page |
-| `upc` | `str` | UPC identifier from the product information table |
-| `category` | `str` | Book category extracted from breadcrumb navigation |
-| `price_gbp` | `float` | Cleaned GBP price (`£` stripped) |
-| `rating_stars` | `int` | Star rating mapped to `1`–`5` |
-| `stock_quantity` | `int` | Exact available count parsed from `"In stock (X available)"` |
-| `in_stock` | `bool` | Stock availability flag |
-| `source_url` | `str` | Canonical product detail URL |
-| `local_image_path` | `str` | Local `.jpg` path in `media/` for the top 10 highest-rated books (bonus) |
+---
 
-## Checkpoint Recovery & Deduplication
+## What If It Stops Halfway? (Checkpoint Recovery)
 
-The scraper maintains `scraper_state.json` using atomic temp-file writes (`os.replace`) so unexpected interruptions (`Ctrl+C`, network loss, process termination) never corrupt state:
+You don't need to worry if your Wi-Fi disconnects, your laptop goes to sleep, or you press `Ctrl + C` to pause:
 
-1. **Incremental Persistence:** As each valid product is scraped, `output/books.json` is atomically updated first, followed by `scraper_state.json`.
-2. **State Tracked:** `scraper_state.json` records `completed_pages`, `current_page_url` (the unfinished catalog page), `next_page_url` (resolved from the DOM `"next"` button), `scraped_item_ids`, `image_urls`, and `malformed_count`.
-3. **Automatic Resume:** Re-running `python core/scraper.py` without `--reset` detects `scraper_state.json`, jumps straight to `current_page_url` (or `next_page_url` if the previous page finished), and skips any URL whose deterministic `item_id` is already in `scraped_item_ids`.
-4. **Zero Duplicates Across Runs:** Even if run multiple times after completion, existing `item_id`s are skipped and outputs remain strictly deduplicated. Use `--reset` only when you want a clean re-scrape from page 1.
+1. After every single book is saved, the scraper automatically writes a "bookmark" file called **`scraper_state.json`**.
+2. This file remembers:
+   - Which catalog pages are already finished.
+   - Which page was currently in progress.
+   - The unique `item_id` (a deterministic SHA-256 code created from each book's URL) for every book already saved.
+3. **To continue from where you stopped**, just run the exact same command again:
+   ```bash
+   python core/scraper.py
+   ```
+   It reads `scraper_state.json`, jumps straight back to the unfinished page, skips any books you already collected, and finishes without creating duplicates.
+4. **Want to erase everything and start over from Page 1?** Run:
+   ```bash
+   python core/scraper.py --reset
+   ```
 
-## Fault Tolerance & Politeness
+---
 
-- **Realistic Headers:** Every request includes `User-Agent`, `Accept-Language`, and dynamic `Referer` headers.
-- **Jitter Throttling:** Sleeps a randomized `1.0` to `2.5` seconds between HTTP requests.
-- **Exponential Backoff (`max_retries=3`):** Automatically retries `RequestException`, timeouts, `429` (honoring `Retry-After` when present), and `500`, `502`, `503`, `504` gateway errors.
-- **Schema Validation:** Every record is verified by `core/validator.py`; malformed items are logged and skipped without crashing the pipeline.
+## Handy Extra Commands
 
-## Running Tests
+| What you want to do | Command to copy & paste |
+| :--- | :--- |
+| Do a quick 5-book test first (~15 seconds) | `python core/scraper.py --max-pages 1 --target-records 5 --top-covers 2 --reset` |
+| Run the full 100-book scrape from scratch | `python core/scraper.py --reset` |
+| Resume an interrupted scrape | `python core/scraper.py` |
+| Run the built-in self-tests (no internet needed) | `python -m unittest discover -s tests -v` |
 
-```bash
-python -m unittest discover -s tests -v
+---
+
+## Quick Troubleshooting
+
+- **`'python' is not recognized as an internal or external command` (Windows):**  
+  Try `py core/scraper.py` instead of `python core/scraper.py`, or reinstall Python from [python.org/downloads](https://www.python.org/downloads/) and make sure **"Add Python to PATH"** is checked.
+- **`No module named 'requests'` or `'bs4'`:**  
+  Make sure you activated your `.venv` (Step 3) and ran `pip install -r requirements.txt` (Step 4).
+- **PowerShell says running scripts is disabled when activating `.venv`:**  
+  Use Windows **Command Prompt (`cmd`)** instead (Step 2) and run `.venv\Scripts\activate.bat`.
+
+---
+
+## Project Files Overview
+
+```text
+├── core/
+│   ├── scraper.py        # Main program you run
+│   ├── http_client.py    # Handles web requests, polite delays, and automatic retries
+│   ├── parser.py         # Finds "Next" page links and reads book details from HTML
+│   ├── validator.py      # Creates unique SHA-256 book IDs and checks for bad data
+│   ├── checkpoint.py     # Saves your bookmark (scraper_state.json) safely
+│   └── analytics.py      # Creates CSV/JSON files, downloads top-10 covers, prints summary
+├── tests/
+│   └── test_scraper.py   # Automated unit & integration tests
+├── output/               # Saved CSV and JSON datasets
+├── media/                # Downloaded .jpg cover images for the top 10 highest-rated books
+├── main.py               # Alternative shortcut to run the scraper
+├── requirements.txt      # List of required Python libraries
+└── scraper_state.json    # Checkpoint file for automatic resume
 ```
